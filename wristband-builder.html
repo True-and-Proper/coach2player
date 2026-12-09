@@ -1,0 +1,1425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wristband Play Card Builder</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
+<style>
+  :root{
+    --turf:#0f3d24;
+    --turf-dark:#0a2a19;
+    --chalk:#f5f3ec;
+    --line:#d8d3c4;
+    --ink:#1a1f1c;
+    --hash:#c98a2c;
+    --panel:#ffffff;
+    --muted:#6b6f6a;
+    --radius:10px;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Segoe UI',system-ui,-apple-system,Arial,sans-serif;
+    background:
+      repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(255,255,255,0.035) 39px, rgba(255,255,255,0.035) 40px),
+      var(--turf);
+    color:var(--ink);
+    min-height:100vh;
+  }
+  header{padding:22px 24px 16px; color:var(--chalk);}
+  header h1{margin:0; font-size:26px; letter-spacing:0.5px; font-weight:800; text-transform:uppercase;}
+  header p{margin:4px 0 0; color:#bcd6c4; font-size:13px;}
+  .tabs{display:flex; gap:6px; padding:0 24px; margin-top:10px;}
+  .tab-btn{
+    background:rgba(255,255,255,0.08); border:2px solid transparent; color:var(--chalk);
+    padding:9px 18px; font-weight:700; text-transform:uppercase; font-size:13px; letter-spacing:0.4px;
+    border-radius:8px 8px 0 0; cursor:pointer;
+  }
+  .tab-btn.active{background:var(--chalk); color:var(--turf-dark); border-color:var(--hash);}
+  main{background:var(--chalk); min-height:calc(100vh - 110px); padding:22px 24px 60px; border-radius:16px 16px 0 0;}
+  .view{display:none;}
+  .view.active{display:block;}
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:16px 18px; margin-bottom:16px;}
+  .panel h2{
+    margin:0 0 12px; font-size:14px; text-transform:uppercase; letter-spacing:0.6px; color:var(--turf);
+    border-bottom:2px solid var(--hash); padding-bottom:6px; display:inline-block;
+  }
+  .panel .sub{font-size:12px; color:var(--muted); margin:-8px 0 12px;}
+  .controls-grid{display:flex; flex-wrap:wrap; gap:18px 26px; align-items:flex-end;}
+  .field{display:flex; flex-direction:column; gap:5px;}
+  .field label{font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:0.3px;}
+  .field input[type=number], .field select, .field input[type=text]{
+    padding:7px 9px; border:1px solid #c7c2b3; border-radius:6px; font-size:14px; min-width:90px;
+  }
+  .field.checkbox{flex-direction:row; align-items:center; gap:8px;}
+  .field.checkbox label{text-transform:none; font-size:13px;}
+  textarea{
+    width:100%; padding:9px 10px; border:1px solid #c7c2b3; border-radius:6px; font-size:13px;
+    font-family:inherit; resize:vertical; min-height:70px;
+  }
+  .btn{
+    background:var(--turf); color:#fff; border:none; padding:8px 16px;
+    border-radius:6px; font-weight:700; font-size:13px; cursor:pointer; text-transform:uppercase; letter-spacing:0.3px;
+  }
+  .btn:hover{background:var(--turf-dark);}
+  .btn.secondary{background:#fff; color:var(--turf); border:2px solid var(--turf); padding:6px 14px;}
+  .btn.small{padding:5px 10px; font-size:11px;}
+  .btn.ghost{background:transparent; color:var(--muted); border:1px solid var(--line);}
+  .btn.big{padding:14px 28px; font-size:15px;}
+  .add-row{display:flex; gap:8px; margin-top:4px;}
+  .add-row input{flex:1; padding:8px 10px; border:1px solid #c7c2b3; border-radius:6px; font-size:14px;}
+  @media (max-width:640px){
+    .add-row{flex-wrap:wrap;}
+    .add-row input{flex:1 1 100%;}
+    .add-row .btn{flex:1 1 auto;}
+  }
+
+  .builder-grid{display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start;}
+  .pool-col{flex:0 0 260px;}
+  .cards-col{flex:1; display:flex; gap:16px; flex-wrap:wrap;}
+  .card-editor{flex:1 1 260px; min-width:240px; border:1px solid var(--line); border-radius:var(--radius); overflow:hidden;}
+  .card-editor .card-head{padding:10px 12px; color:#fff;}
+  .card-editor .card-head input.title{
+    background:transparent; border:none; color:inherit; font-weight:800; font-size:14px;
+    text-transform:uppercase; letter-spacing:0.3px; width:100%; padding:2px 0;
+  }
+  .swatches{display:flex; flex-wrap:wrap; gap:5px; padding:8px 12px; background:#faf9f5; border-bottom:1px solid var(--line);}
+  .swatch{width:20px; height:20px; border-radius:50%; cursor:pointer; border:2px solid #fff; box-shadow:0 0 0 1px #ccc;}
+  .swatch.selected{box-shadow:0 0 0 2px var(--ink);}
+  .card-actions{display:flex; gap:6px; padding:8px 12px; background:#faf9f5; border-bottom:1px solid var(--line); flex-wrap:wrap;}
+  .play-list{list-style:none; margin:0; padding:8px; min-height:60px;}
+  .play-list li{
+    display:flex; align-items:center; gap:8px; background:#fff; border:1px solid var(--line);
+    border-radius:6px; padding:6px 8px; margin-bottom:6px; cursor:grab; font-size:13px;
+  }
+  .play-list li .num{
+    flex:0 0 auto; width:22px; height:22px; border-radius:5px; background:var(--turf); color:#fff;
+    display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:800;
+  }
+  .play-list li .txt{flex:1; word-break:break-word;}
+  .play-list li .del{background:none; border:none; color:#b23a3a; cursor:pointer; font-size:15px; line-height:1; padding:2px;}
+  .play-list.drag-over{background:#eef6ef;}
+  .slot-grid{display:grid; column-gap:12px; row-gap:5px; padding:10px;}
+  .slot-wrap{display:flex; align-items:center; gap:6px;}
+  .slot-wrap .num{flex:0 0 auto; width:18px; text-align:center; font-weight:800; font-size:11px; color:var(--turf);}
+  .slot-list{flex:1; list-style:none; margin:0; padding:0; min-height:28px;}
+  .slot-list:empty{border:1.5px dashed #c7c2b3; border-radius:5px; min-height:26px;}
+  .slot-list li{
+    display:flex; align-items:center; gap:6px; background:#fff; border:1px solid var(--line);
+    border-radius:5px; padding:5px 7px; font-size:12px; cursor:grab;
+  }
+  .slot-list li .txt{flex:1; word-break:break-word;}
+  .slot-list li .del{background:none; border:none; color:#b23a3a; cursor:pointer; font-size:14px; line-height:1; padding:2px;}
+  .slot-list.drag-over{background:#eef6ef;}
+  .pool-list{list-style:none; margin:0; padding:0; max-height:520px; overflow-y:auto;}
+  .pool-list li{
+    display:flex; align-items:center; gap:8px; background:#fff; border:1px solid var(--line);
+    border-radius:6px; padding:7px 9px; margin-bottom:6px; cursor:grab; font-size:13px;
+  }
+  .pool-list li .del{background:none; border:none; color:#b23a3a; cursor:pointer; font-size:15px; line-height:1; padding:2px; margin-left:auto;}
+  .hint{font-size:12px; color:var(--muted); margin-top:6px;}
+  .footer-actions{display:flex; justify-content:center; gap:12px; margin-top:8px; flex-wrap:wrap;}
+  .coaches-preview{border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; background:#fff;}
+  .coaches-header{display:flex; align-items:center; gap:16px; padding:16px; border-bottom:2px solid var(--turf);}
+  .coaches-header img{max-height:64px; max-width:120px; object-fit:contain;}
+  .coaches-header h3{margin:0; font-size:20px; text-transform:uppercase; color:var(--turf);}
+  .coaches-block{margin:14px;}
+  .coaches-block .band{padding:8px 12px; color:#fff; font-weight:800; text-transform:uppercase; font-size:13px; border-radius:6px 6px 0 0;}
+  .coaches-grid{display:grid; grid-template-columns:repeat(var(--cols,2), 1fr); border:1px solid var(--line); border-top:none;}
+  .coaches-grid .cell{display:flex; align-items:center; gap:8px; padding:6px 10px; font-size:12px; border-bottom:1px solid #eee;}
+  .coaches-grid .cell .num{
+    flex:0 0 auto; width:18px; height:18px; border-radius:4px; color:#fff; font-size:10px; font-weight:800;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .scripts-grid{display:grid; grid-template-columns:1fr 1fr; gap:14px;}
+  @media (max-width:640px){ .scripts-grid{grid-template-columns:1fr;} }
+  table.chart-table{width:100%; border-collapse:collapse; font-size:12px; margin-bottom:10px;}
+  table.chart-table caption{text-align:left; font-weight:800; text-transform:uppercase; font-size:12px; color:var(--turf); margin-bottom:4px;}
+  table.chart-table th, table.chart-table td{border:1px solid var(--line); padding:5px 7px; text-align:center;}
+  table.chart-table th{background:var(--turf); color:#fff; font-size:11px; text-transform:uppercase;}
+  table.chart-table td:first-child, table.chart-table th:first-child{text-align:left; background:#eef2ee;}
+  .onside-note{font-size:11px; color:var(--muted); margin-top:-4px; margin-bottom:10px;}
+  .categorize-list{width:100%; font-size:13px;}
+  .categorize-list .crow{display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:9px 4px; border-bottom:1px solid #eee;}
+  .categorize-list .crow .loc-tag{font-size:10px; text-transform:uppercase; color:#fff; padding:2px 6px; border-radius:4px; font-weight:700; flex:0 0 auto;}
+  .categorize-list .crow .playtext{flex:1 1 160px; min-width:0; word-break:break-word;}
+  .categorize-list .crow select{padding:5px 7px; border:1px solid #c7c2b3; border-radius:5px; font-size:12px; flex:0 0 auto;}
+  .categorize-list .crow input[type=text]{padding:5px 7px; border:1px solid #c7c2b3; border-radius:5px; font-size:12px; flex:1 1 130px; min-width:0;}
+  .categorize-list .empty-msg{color:#999; padding:10px 4px; font-size:13px;}
+  summary.panel-summary{
+    font-size:14px; text-transform:uppercase; letter-spacing:0.6px; color:var(--turf);
+    border-bottom:2px solid var(--hash); padding-bottom:6px; margin-bottom:12px; cursor:pointer;
+    display:flex; align-items:center; justify-content:space-between; list-style:none;
+  }
+  summary.panel-summary::-webkit-details-marker{display:none;}
+  summary.panel-summary::after{content:'▾ show'; font-size:11px; color:var(--muted); text-transform:none; letter-spacing:0;}
+  details[open] > summary.panel-summary::after{content:'▴ hide';}
+  .play-search{position:relative; margin-top:6px;}
+  .play-search input{width:100%; padding:7px 9px; font-size:12px; border:1px solid #c7c2b3; border-radius:6px;}
+  .search-results{
+    display:none; position:absolute; z-index:30; background:#fff; border:1px solid var(--line);
+    border-radius:6px; max-height:170px; overflow-y:auto; width:100%; box-shadow:0 6px 16px rgba(0,0,0,0.15); margin-top:2px;
+  }
+  .search-item{display:flex; align-items:center; gap:8px; padding:7px 9px; font-size:12px; cursor:pointer; border-bottom:1px solid #f0f0f0;}
+  .search-item:last-child{border-bottom:none;}
+  .search-item:hover, .search-item.active{background:#eef6ef;}
+  .search-badge{flex:0 0 auto; min-width:18px; height:18px; border-radius:5px; color:#fff; font-size:10px; font-weight:800; display:flex; align-items:center; justify-content:center; padding:0 3px;}
+  .callsheet-table{width:100%; border-collapse:collapse; font-size:12px; margin-top:6px;}
+  .callsheet-table th{background:var(--turf); color:#fff; padding:6px 8px; text-transform:uppercase; font-size:11px;}
+  .callsheet-table td{border:1px solid var(--line); padding:6px 8px; vertical-align:top; white-space:pre-line;}
+  .callsheet-table td:first-child{font-weight:700; background:#eef2ee; white-space:normal;}
+  .notes-box{border:1px solid var(--line); border-radius:8px; padding:10px 14px; margin:14px;}
+  .notes-box .label{font-weight:800; text-transform:uppercase; font-size:12px; color:var(--turf); margin-bottom:8px;}
+  .notes-box .line{border-bottom:1px solid #ccc; height:20px;}
+  .modal-overlay{
+    display:none; position:fixed; inset:0; background:rgba(10,20,15,0.72); z-index:999;
+    align-items:center; justify-content:center; padding:16px;
+  }
+  .modal-overlay.open{display:flex;}
+  .modal-box{background:#fff; border-radius:12px; width:100%; max-width:900px; height:90vh; display:flex; flex-direction:column; overflow:hidden;}
+  .modal-box .modal-head{display:flex; align-items:center; justify-content:space-between; padding:10px 16px; background:var(--turf); color:#fff;}
+  .modal-box .modal-head h3{margin:0; font-size:14px; text-transform:uppercase; letter-spacing:0.4px;}
+  .modal-box .modal-head button{background:none; border:none; color:#fff; font-size:20px; cursor:pointer; line-height:1;}
+  .modal-box iframe{flex:1; border:none; width:100%; background:#666;}
+  @media (max-width:720px){ .pool-col{flex:1 1 100%;} }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🏈 Wristband Play Card Builder</h1>
+  <p>Build QB wristband cards and a matching coaches card — drag, sort, and export to print-ready PDF.</p>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active" data-view="wristbands">Wristbands</button>
+  <button class="tab-btn" data-view="coaches">Coaches Card</button>
+</div>
+
+<main>
+
+  <!-- ===================== WRISTBANDS VIEW ===================== -->
+  <div class="view active" id="view-wristbands">
+
+    <div class="panel">
+      <h2>Setup</h2>
+      <div class="controls-grid">
+        <div class="field">
+          <label>Number of Cards</label>
+          <input type="number" id="cardCount" min="1" max="9" value="3">
+        </div>
+        <div class="field">
+          <label>Columns</label>
+          <input type="number" id="gridCols" min="1" max="4" value="2" data-prevvalue="2">
+        </div>
+        <div class="field">
+          <label>Rows per Column</label>
+          <input type="number" id="gridRows" min="1" max="20" value="10" data-prevvalue="10">
+        </div>
+        <div class="field">
+          <label>Card Size</label>
+          <select id="sizePreset">
+            <option value="4.25x3.75">Standard Wristband — 4.25" × 3.75"</option>
+            <option value="3.75x3.25">Compact Wristband — 3.75" × 3.25"</option>
+            <option value="4.25x5.5">Large Wristband — 4.25" × 5.5"</option>
+            <option value="custom">Custom…</option>
+          </select>
+        </div>
+        <div class="field" id="customSizeW" style="display:none;">
+          <label>Width (in)</label>
+          <input type="number" id="customW" min="1" max="20" step="0.01" value="4.25">
+        </div>
+        <div class="field" id="customSizeH" style="display:none;">
+          <label>Height (in)</label>
+          <input type="number" id="customH" min="1" max="20" step="0.01" value="3.75">
+        </div>
+        <div class="field">
+          <label>Bleed (in)</label>
+          <input type="number" id="bleedAmt" min="0.0625" max="1" step="0.0625" value="0.125">
+        </div>
+        <div class="field checkbox">
+          <input type="checkbox" id="allCapsOn" checked>
+          <label for="allCapsOn">Print plays in ALL CAPS</label>
+        </div>
+      </div>
+      <div class="hint">Every card prints with bleed and trim marks — you'll be cutting these out either way. ⚠️ Wristband call numbers are locked to the slot, not the play — changing Columns or Rows after a card is filled will ask for confirmation, since it renumbers everything.</div>
+    </div>
+
+    <div class="panel">
+      <h2>Add Plays</h2>
+      <div class="add-row">
+        <input type="text" id="newPlayText" placeholder="e.g. BEAST RIGHT 25 BUCK">
+        <button class="btn" id="addPlayBtn">Add Play</button>
+        <label class="btn secondary" style="cursor:pointer;">
+          Upload CSV
+          <input type="file" id="csvUpload" accept=".csv,.txt" style="display:none;">
+        </label>
+      </div>
+      <div class="hint">CSV columns: <b>play</b>, <b>category</b> (run/pass, optional), <b>subcategory</b> (e.g. "3rd &amp; Long", optional — used on the Coaches Card only). New plays land in the Master Pool below.</div>
+    </div>
+
+    <div class="panel" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+      <div>
+        <h2 style="margin:0;">Cards</h2>
+        <div class="hint" style="margin-top:2px;">Shuffle plays across every card at once (keeps each card's slot count the same).</div>
+      </div>
+      <button class="btn secondary" id="randomizeAllBtn">🔀 Randomize All Cards</button>
+    </div>
+
+    <div class="builder-grid">
+      <div class="pool-col panel">
+        <h2>Master Pool</h2>
+        <div class="sub" style="margin-top:-4px;">Quick Add — fills open card slots directly from the pool, in the order below.</div>
+        <div class="card-actions" style="padding:0 0 10px; background:none; border:none;">
+          <button class="btn small secondary" id="poolSortAlpha">Add A–Z</button>
+          <button class="btn small secondary" id="poolSortRandom">Add Random</button>
+          <button class="btn small secondary" id="poolSortLoaded">Add Loaded Order</button>
+        </div>
+        <ul class="pool-list" id="masterList" data-owner="master"></ul>
+        <div class="hint">Unassigned plays. Drag into any card, or drag a play back here to remove it from a card.</div>
+      </div>
+
+      <div class="cards-col" id="cardsContainer"></div>
+    </div>
+
+    <div class="hint" style="text-align:center; margin-top:4px;">Use each card's 👁 Preview to check it individually. The final download — wristbands + coaches card together — happens on the Coaches Card tab, so the two can never fall out of sync.</div>
+  </div>
+
+  <!-- ===================== COACHES CARD VIEW ===================== -->
+  <div class="view" id="view-coaches">
+
+    <div class="panel">
+      <h2>Coaches Card Setup</h2>
+      <div class="controls-grid">
+        <div class="field">
+          <label>Title</label>
+          <input type="text" id="coachTitle" value="Coaches Card" style="min-width:220px;">
+        </div>
+        <div class="field">
+          <label>Logo</label>
+          <input type="file" id="logoUpload" accept="image/*">
+        </div>
+        <div class="field">
+          <label>Paper Size</label>
+          <select id="paperSize">
+            <option value="letter">Letter — 8.5" × 11"</option>
+            <option value="legal">Legal — 8.5" × 14"</option>
+            <option value="tabloid">Tabloid — 11" × 17"</option>
+          </select>
+        </div>
+        <div class="field checkbox">
+          <input type="checkbox" id="duplexOn">
+          <label for="duplexOn">Print double-sided (back page = auto call sheet)</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Calling Scripts</h2>
+      <div class="sub">Free-form — write out exactly what you want called at each moment. Search below a box to find a play and drop it in at your cursor.</div>
+      <div class="scripts-grid">
+        <div class="field">
+          <label>Start of Game</label>
+          <textarea id="scriptStart" placeholder="e.g. Win toss: Defer. Lose toss: Receive."></textarea>
+          <div class="play-search">
+            <input type="text" id="searchStart" placeholder="🔍 Search plays to insert…" autocomplete="off">
+            <div class="search-results" id="searchStartResults"></div>
+          </div>
+        </div>
+        <div class="field">
+          <label>Start of 2nd Half</label>
+          <textarea id="scriptHalf" placeholder="e.g. Take the ball, go no-huddle first 3 plays."></textarea>
+          <div class="play-search">
+            <input type="text" id="searchHalf" placeholder="🔍 Search plays to insert…" autocomplete="off">
+            <div class="search-results" id="searchHalfResults"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Situational Clock Charts</h2>
+      <div class="field checkbox" style="margin-bottom:6px;">
+        <input type="checkbox" id="chartKneelRunOn" checked>
+        <label for="chartKneelRunOn">Include QB Kneel &amp; Run clock charts</label>
+      </div>
+      <div class="field checkbox" style="margin-bottom:10px;">
+        <input type="checkbox" id="chartOnsideOn" checked>
+        <label for="chartOnsideOn">Include Onside Kick chart</label>
+      </div>
+      <div id="chartsPreview"></div>
+    </div>
+
+    <details class="panel">
+      <summary class="panel-summary">Categorize Plays</summary>
+      <div class="sub">Set Run/Pass and a situation tag per play (used to build the auto call sheet). Comes in automatically from CSV, or edit here.</div>
+      <div class="categorize-list" id="categorizeTable"></div>
+    </details>
+
+    <div class="panel">
+      <h2>Game Notes</h2>
+      <div class="controls-grid">
+        <div class="field checkbox">
+          <input type="checkbox" id="notesOn">
+          <label for="notesOn">Include a halftime / adjustments notes box</label>
+        </div>
+        <div class="field">
+          <label>Blank Lines</label>
+          <input type="number" id="notesLines" min="2" max="15" value="6" style="width:70px;">
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Preview</h2>
+      <div class="coaches-preview" id="coachesPreview"></div>
+      <div id="callsheetPreviewWrap" style="display:none; margin-top:16px;">
+        <h2 style="margin-top:0;">Back Page — Situational Call Sheet</h2>
+        <div class="coaches-preview" id="callsheetPreview"></div>
+      </div>
+    </div>
+
+    <div class="footer-actions">
+      <button class="btn secondary" id="previewCoachesBtn">👁 Preview Coaches PDF</button>
+      <button class="btn big" id="downloadAllBtn">⬇ Download Matched Set PDF (QB Cards + Coaches Card)</button>
+    </div>
+    <div class="hint" style="text-align:center;">One file, one version stamp — wristband pages first, then the coaches card, so they can never drift apart or fail to download separately.</div>
+  </div>
+
+</main>
+
+<div class="modal-overlay" id="previewModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="previewModalTitle">Preview</h3>
+      <button id="previewModalClose">×</button>
+    </div>
+    <iframe id="previewFrame"></iframe>
+  </div>
+</div>
+
+<script>
+/* ---------------------------------------------------------------
+   STATE  (playsById is the single source of truth for play content;
+   masterOrder is an array of ids; each card has a fixed-length `slots` array
+   (id or null per slot) so every wristband number always has a home)
+--------------------------------------------------------------- */
+const SWATCHES = [
+  {name:'Forest Green', hex:'#1B5E3A'},
+  {name:'Navy',         hex:'#1B3A5C'},
+  {name:'Crimson',      hex:'#B3121B'},
+  {name:'Olive',        hex:'#6B6B1A'},
+  {name:'Purple',       hex:'#4B2E83'},
+  {name:'Burnt Orange', hex:'#C05621'},
+  {name:'Black',        hex:'#1A1A1A'},
+  {name:'Maroon',       hex:'#6B1F2A'},
+  {name:'Teal',         hex:'#146B6B'},
+  {name:'Athletic Gold',hex:'#C9A227'},
+  {name:'Sky Blue',     hex:'#1F6FB2'},
+  {name:'Charcoal',     hex:'#333333'}
+];
+
+const CHART_DATA = {
+  kneel: {
+    caption:'QB Kneel (:02 kneel, play clock under :02, using 4th down)',
+    header:['Down','No Timeouts','1 Timeout','2 Timeouts','3 Timeouts'],
+    rows:[
+      ['1st Down','2:00','1:24',':46',':08'],
+      ['2nd Down','1:22',':44',':06',':06'],
+      ['3rd Down',':42',':04',':04',':04'],
+      ['4th Down',':02',':02',':02',':02']
+    ]
+  },
+  run: {
+    caption:'Run (:04, play clock under :02, using 4th down)',
+    header:['Down','No Timeouts','1 Timeout','2 Timeouts','3 Timeouts'],
+    rows:[
+      ['1st Down','2:00','1:32',':54',':16'],
+      ['2nd Down','1:28',':50',':12',':12'],
+      ['3rd Down',':46',':08',':08',':08'],
+      ['4th Down',':04',':04',':04',':04']
+    ]
+  },
+  onside: {
+    caption:'Onside Kick Formula',
+    header:['Timeouts','Scenario A','Scenario B'],
+    rows:[
+      ['No Timeouts','2:55 (1:04 left)','2:55 (1:04 left)'],
+      ['1 Timeout','2:15 (1:02 left)','2:15 (1:02 left)'],
+      ['2 Timeouts','2:00 (:47 left)','2:10 (1:37 left)'],
+      ['3 Timeouts','1:15 (:42 left)','1:30 (:57 left)']
+    ],
+    note:'Above the time shown: kick deep. Below it: onside.'
+  }
+};
+
+let uid = 1;
+const nextId = () => 'p' + (uid++);
+
+let state = {
+  playsById: {},     // id -> {text, category, subcategory}
+  masterOrder: [],
+  cards: []          // each card has a fixed-length `slots` array (id or null), index = column-major position
+};
+
+function getCapacity(){
+  const cols = Math.max(1, parseInt((document.getElementById('gridCols')||{}).value,10) || 2);
+  const rows = Math.max(1, parseInt((document.getElementById('gridRows')||{}).value,10) || 10);
+  return {cols, rows, capacity: cols*rows};
+}
+
+function makeCard(index){
+  const {capacity} = getCapacity();
+  return { id:'card'+index, name:'Card '+index, color: SWATCHES[(index-1)%SWATCHES.length].hex, slots: new Array(capacity).fill(null) };
+}
+function ensureCardCount(n){
+  const current = state.cards.length;
+  if (n > current){
+    for (let i=current+1;i<=n;i++) state.cards.push(makeCard(i));
+  } else if (n < current){
+    const removed = state.cards.splice(n);
+    removed.forEach(c => state.masterOrder.push(...c.slots.filter(id => id)));
+  }
+}
+function resizeAllCardSlots(){
+  const {capacity} = getCapacity();
+  state.cards.forEach(card => {
+    const filled = card.slots.filter(id => id);
+    const kept = filled.slice(0, capacity);
+    const overflow = filled.slice(capacity);
+    const newSlots = new Array(capacity).fill(null);
+    kept.forEach((id,i) => newSlots[i] = id);
+    card.slots = newSlots;
+    if (overflow.length) state.masterOrder.push(...overflow);
+  });
+}
+ensureCardCount(3);
+
+/* ---------------------------------------------------------------
+   COLOR HELPERS
+--------------------------------------------------------------- */
+function hexToRgb(hex){
+  hex = hex.replace('#','');
+  return { r:parseInt(hex.substring(0,2),16), g:parseInt(hex.substring(2,4),16), b:parseInt(hex.substring(4,6),16) };
+}
+function luminance(hex){ const {r,g,b}=hexToRgb(hex); return 0.299*r+0.587*g+0.114*b; }
+function contrastText(hex){ return luminance(hex) > 150 ? '#111111' : '#ffffff'; }
+function tintHex(hex, amount){
+  const {r,g,b} = hexToRgb(hex);
+  const nr = Math.round(r + (255-r)*amount), ng = Math.round(g + (255-g)*amount), nb = Math.round(b + (255-b)*amount);
+  return {r:nr,g:ng,b:nb, hex:'#'+[nr,ng,nb].map(v=>v.toString(16).padStart(2,'0')).join('')};
+}
+
+/* ---------------------------------------------------------------
+   RENDERING - WRISTBANDS
+--------------------------------------------------------------- */
+function escapeHtml(str){
+  return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function getText(id){ return (state.playsById[id] || {}).text || ''; }
+function formatPlayText(text){ return document.getElementById('allCapsOn').checked ? text.toUpperCase() : text; }
+
+function renderMaster(){
+  const ul = document.getElementById('masterList');
+  ul.innerHTML = state.masterOrder.map(id => `
+    <li draggable="true" data-id="${id}">
+      <span class="txt">${escapeHtml(getText(id))}</span>
+      <button class="del" data-id="${id}" data-owner="master">×</button>
+    </li>`).join('');
+}
+
+function renderCards(){
+  const container = document.getElementById('cardsContainer');
+  const {cols, rows} = getCapacity();
+  container.innerHTML = state.cards.map(card => {
+    const txtColor = contrastText(card.color);
+    const swatches = SWATCHES.map(s => `<div class="swatch ${s.hex===card.color?'selected':''}" style="background:${s.hex}" data-card="${card.id}" data-hex="${s.hex}" title="${s.name}"></div>`).join('');
+    const slotsHtml = card.slots.map((id,i) => {
+      const li = id ? `<li data-id="${id}"><span class="txt">${escapeHtml(getText(id))}</span><button class="del" data-id="${id}" data-owner="slot:${card.id}:${i}">×</button></li>` : '';
+      return `<div class="slot-wrap"><span class="num">${i+1}</span><ul class="slot-list" data-card="${card.id}" data-slot="${i}">${li}</ul></div>`;
+    }).join('');
+    return `
+      <div class="card-editor" data-card="${card.id}" style="min-width:${Math.max(240, cols*150)}px;">
+        <div class="card-head" style="background:${card.color}">
+          <input class="title" data-card="${card.id}" value="${escapeHtml(card.name)}" style="color:${txtColor}">
+        </div>
+        <div class="swatches">${swatches}</div>
+        <div class="card-actions">
+          <button class="btn small ghost" data-action="randomize" data-card="${card.id}">Randomize</button>
+          <button class="btn small ghost" data-action="alpha" data-card="${card.id}">A–Z Sort</button>
+          <button class="btn small secondary" data-action="preview" data-card="${card.id}">👁 Preview</button>
+        </div>
+        <div class="slot-grid" style="grid-auto-flow:column; grid-template-rows:repeat(${rows}, auto); grid-template-columns:repeat(${cols}, 1fr);">${slotsHtml}</div>
+      </div>`;
+  }).join('');
+  initSortables();
+  attachCardListeners();
+}
+
+function renderAll(){
+  renderMaster();
+  renderCards();
+  renderCategorizeTable();
+  renderChartsPreview();
+  renderCoachesPreview();
+  renderCallsheetPreview();
+}
+
+/* ---------------------------------------------------------------
+   DRAG & DROP
+--------------------------------------------------------------- */
+let sortableInstances = [];
+function initSortables(){
+  sortableInstances.forEach(s => s.destroy());
+  sortableInstances = [];
+  document.querySelectorAll('.pool-list').forEach(el => {
+    sortableInstances.push(Sortable.create(el, { group:'plays', animation:150, ghostClass:'drag-over', onEnd: syncStateFromDOM }));
+  });
+  // each wristband slot can hold at most one play — dropping onto an occupied slot is rejected
+  document.querySelectorAll('.slot-list').forEach(el => {
+    sortableInstances.push(Sortable.create(el, {
+      group: { name:'plays', put: (to) => to.el.children.length === 0 },
+      sort:false, animation:150, ghostClass:'drag-over', onEnd: syncStateFromDOM
+    }));
+  });
+}
+function syncStateFromDOM(){
+  const masterEl = document.getElementById('masterList');
+  state.masterOrder = Array.from(masterEl.children).map(li => li.dataset.id);
+  const {capacity} = getCapacity();
+  state.cards.forEach(card => {
+    const newSlots = new Array(capacity).fill(null);
+    document.querySelectorAll(`.slot-list[data-card="${card.id}"]`).forEach(ul => {
+      const idx = parseInt(ul.dataset.slot,10);
+      const li = ul.firstElementChild;
+      if (li) newSlots[idx] = li.dataset.id;
+    });
+    card.slots = newSlots;
+  });
+  renderAll();
+}
+
+/* ---------------------------------------------------------------
+   EVENTS
+--------------------------------------------------------------- */
+document.addEventListener('click', (e) => {
+  if (e.target.classList.contains('del')){
+    const id = e.target.dataset.id, owner = e.target.dataset.owner;
+    if (owner === 'master'){
+      // permanent delete from the system
+      state.masterOrder = state.masterOrder.filter(x => x !== id);
+      delete state.playsById[id];
+    } else if (owner && owner.startsWith('slot:')){
+      // unassign: clear the slot but send the play back to the Master Pool
+      const [, cardId, idxStr] = owner.split(':');
+      const idx = parseInt(idxStr,10);
+      const card = state.cards.find(c => c.id === cardId);
+      if (card){ card.slots[idx] = null; state.masterOrder.push(id); }
+    }
+    renderAll();
+  }
+  if (e.target.classList.contains('swatch')){
+    const card = state.cards.find(c => c.id === e.target.dataset.card);
+    if (card){ card.color = e.target.dataset.hex; renderAll(); }
+  }
+  if (e.target.dataset.action){
+    const card = state.cards.find(c => c.id === e.target.dataset.card);
+    if (!card) return;
+    if (e.target.dataset.action === 'preview'){
+      openPreviewModal(buildWristbandsDoc([card]), card.name);
+      return;
+    }
+    let filled = card.slots.filter(id => id);
+    if (e.target.dataset.action === 'randomize'){
+      for (let i=filled.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [filled[i],filled[j]]=[filled[j],filled[i]]; }
+    } else if (e.target.dataset.action === 'alpha'){
+      filled.sort((a,b) => alphaNumCompare(getText(a), getText(b)));
+    }
+    const newSlots = card.slots.map(() => null);
+    filled.forEach((id,i) => newSlots[i] = id);
+    card.slots = newSlots;
+    renderAll();
+  }
+});
+
+/* ---------------------------------------------------------------
+   PREVIEW MODAL
+--------------------------------------------------------------- */
+function openPreviewModal(doc, title){
+  document.getElementById('previewModalTitle').textContent = title || 'Preview';
+  document.getElementById('previewFrame').src = doc.output('bloburl');
+  document.getElementById('previewModal').classList.add('open');
+}
+function closePreviewModal(){
+  document.getElementById('previewModal').classList.remove('open');
+  document.getElementById('previewFrame').src = '';
+}
+document.getElementById('previewModalClose').addEventListener('click', closePreviewModal);
+document.getElementById('previewModal').addEventListener('click', (e) => { if (e.target.id === 'previewModal') closePreviewModal(); });
+document.getElementById('previewCoachesBtn').addEventListener('click', () => {
+  openPreviewModal(buildCoachesDoc(), 'Coaches Card');
+});
+
+function attachCardListeners(){
+  document.querySelectorAll('.card-head input.title').forEach(inp => {
+    inp.addEventListener('change', () => {
+      const card = state.cards.find(c => c.id === inp.dataset.card);
+      if (card) card.name = inp.value;
+      renderCoachesPreview();
+    });
+  });
+}
+
+function extractNumber(text){ const m = text.match(/\d+/); return m ? parseInt(m[0],10) : null; }
+function alphaNumCompare(a,b){
+  const numA = extractNumber(a), numB = extractNumber(b);
+  const alpha = a.localeCompare(b);
+  if (alpha !== 0) return alpha;
+  if (numA === null && numB === null) return 0;
+  if (numA === null) return 1;
+  if (numB === null) return -1;
+  return numA - numB;
+}
+
+document.getElementById('addPlayBtn').addEventListener('click', () => {
+  const input = document.getElementById('newPlayText');
+  const text = input.value.trim();
+  if (!text) return;
+  const id = nextId();
+  state.playsById[id] = {text, category:'', subcategory:''};
+  state.masterOrder.push(id);
+  input.value = '';
+  renderAll();
+});
+document.getElementById('newPlayText').addEventListener('keydown', (e) => { if (e.key === 'Enter') document.getElementById('addPlayBtn').click(); });
+
+function idSeq(id){ return parseInt(id.slice(1),10) || 0; }
+
+// Slot fill order that goes row-by-row across columns (not column-by-column),
+// so a partially-filled card stays even across its columns instead of maxing out column 1 first.
+function getBalancedSlotRefs(cardsList){
+  const {cols, rows} = getCapacity();
+  const refs = [];
+  cardsList.forEach(card => {
+    for (let r=0;r<rows;r++){
+      for (let c=0;c<cols;c++){
+        refs.push({card, idx: c*rows + r});
+      }
+    }
+  });
+  return refs;
+}
+
+function quickAddToCards(order){
+  let ids = [...state.masterOrder];
+  if (ids.length === 0) return;
+  if (order === 'alpha'){
+    ids.sort((a,b) => alphaNumCompare(getText(a), getText(b)));
+  } else if (order === 'random'){
+    for (let i=ids.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [ids[i],ids[j]]=[ids[j],ids[i]]; }
+  } else if (order === 'loaded'){
+    ids.sort((a,b) => idSeq(a) - idSeq(b));
+  }
+
+  // find every open slot, row by row across columns, card by card
+  const emptySlots = getBalancedSlotRefs(state.cards).filter(({card,idx}) => !card.slots[idx]);
+
+  let placed = 0;
+  for (; placed < ids.length && placed < emptySlots.length; placed++){
+    const {card, idx} = emptySlots[placed];
+    card.slots[idx] = ids[placed];
+  }
+  const assigned = new Set(ids.slice(0, placed));
+  state.masterOrder = state.masterOrder.filter(id => !assigned.has(id));
+  renderAll();
+}
+
+document.getElementById('poolSortAlpha').addEventListener('click', () => quickAddToCards('alpha'));
+document.getElementById('poolSortRandom').addEventListener('click', () => quickAddToCards('random'));
+document.getElementById('poolSortLoaded').addEventListener('click', () => quickAddToCards('loaded'));
+
+document.getElementById('randomizeAllBtn').addEventListener('click', () => {
+  const allIds = [];
+  state.cards.forEach(card => card.slots.forEach(id => { if (id) allIds.push(id); }));
+  for (let i=allIds.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [allIds[i],allIds[j]]=[allIds[j],allIds[i]]; }
+  state.cards.forEach(card => { card.slots = card.slots.map(() => null); });
+  const refs = getBalancedSlotRefs(state.cards);
+  refs.forEach((ref,i) => { if (i < allIds.length) ref.card.slots[ref.idx] = allIds[i]; });
+  renderAll();
+});
+
+/* ---- CSV parsing (supports quoted fields) ---- */
+function parseCsvLine(line){
+  const result = []; let cur='', inQ=false;
+  for (let i=0;i<line.length;i++){
+    const ch = line[i];
+    if (ch === '"'){ if (inQ && line[i+1] === '"'){ cur+='"'; i++; } else inQ = !inQ; }
+    else if (ch === ',' && !inQ){ result.push(cur); cur=''; }
+    else cur += ch;
+  }
+  result.push(cur);
+  return result.map(s => s.trim());
+}
+document.getElementById('csvUpload').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const lines = reader.result.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    lines.forEach(line => {
+      const cols = parseCsvLine(line);
+      if (!cols[0]) return;
+      if (/^plays?$/i.test(cols[0])) return; // header row
+      const text = cols[0].replace(/^["']|["']$/g,'');
+      let category = (cols[1] || '').toLowerCase().trim();
+      if (category !== 'run' && category !== 'pass') category = '';
+      const subcategory = cols[2] || '';
+      const id = nextId();
+      state.playsById[id] = {text, category, subcategory};
+      state.masterOrder.push(id);
+    });
+    renderAll();
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+document.getElementById('cardCount').addEventListener('change', (e) => {
+  let n = Math.max(1, Math.min(9, parseInt(e.target.value,10) || 1));
+  e.target.value = n;
+  ensureCardCount(n);
+  renderAll();
+});
+document.getElementById('sizePreset').addEventListener('change', (e) => {
+  const custom = e.target.value === 'custom';
+  document.getElementById('customSizeW').style.display = custom ? 'flex' : 'none';
+  document.getElementById('customSizeH').style.display = custom ? 'flex' : 'none';
+});
+document.getElementById('gridCols').addEventListener('change', (e) => handleGridSizeChange(e));
+document.getElementById('allCapsOn').addEventListener('change', renderAll);
+document.getElementById('gridRows').addEventListener('change', (e) => handleGridSizeChange(e));
+
+function handleGridSizeChange(e){
+  const hasAnyFilledSlot = state.cards.some(card => card.slots.some(id => id));
+  if (hasAnyFilledSlot){
+    const ok = window.confirm(
+      'Changing Columns or Rows renumbers every play already placed on a card — slot 18 might become slot 3.\n\n' +
+      'If you\'ve already printed a wristband with the current numbers, those numbers will no longer match. Continue?'
+    );
+    if (!ok){
+      e.target.value = e.target.dataset.prevvalue;
+      return;
+    }
+  }
+  e.target.dataset.prevvalue = e.target.value;
+  resizeAllCardSlots();
+  renderAll();
+}
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('view-' + btn.dataset.view).classList.add('active');
+    if (btn.dataset.view === 'coaches') renderAll();
+  });
+});
+
+/* ---------------------------------------------------------------
+   SIZE / BLEED HELPERS - WRISTBANDS
+--------------------------------------------------------------- */
+function getCardDimensions(){
+  const preset = document.getElementById('sizePreset').value;
+  let w,h;
+  if (preset === 'custom'){
+    w = parseFloat(document.getElementById('customW').value) || 4.25;
+    h = parseFloat(document.getElementById('customH').value) || 3.75;
+  } else { [w,h] = preset.split('x').map(Number); }
+  const bleed = parseFloat(document.getElementById('bleedAmt').value) || 0.125;
+  return {trimW:w, trimH:h, bleed};
+}
+
+/* ---------------------------------------------------------------
+   PDF - WRISTBANDS
+--------------------------------------------------------------- */
+function buildWristbandsDoc(cardsToRender, version){
+  const { jsPDF } = window.jspdf;
+  const cols = Math.max(1, parseInt(document.getElementById('gridCols').value,10) || 2);
+  const rows = Math.max(1, parseInt(document.getElementById('gridRows').value,10) || 10);
+  const { trimW, trimH, bleed } = getCardDimensions();
+  const pageW = trimW + bleed*2, pageH = trimH + bleed*2;
+  const orient = pageW > pageH ? 'landscape' : 'portrait';
+  const doc = new jsPDF({orientation: orient, unit:'in', format:[pageW,pageH]});
+
+  cardsToRender.forEach((card, idx) => {
+    if (idx > 0) doc.addPage([pageW,pageH], orient);
+    drawWristbandPage(doc, card, {trimW,trimH,bleed,cols,rows}, version);
+  });
+  return doc;
+}
+
+function drawWristbandPage(doc, card, opts, version){
+  const {trimW,trimH,bleed,cols,rows} = opts;
+  const ox = bleed, oy = bleed;
+  doc.setFillColor(card.color);
+  doc.rect(0,0, trimW+bleed*2, trimH+bleed*2, 'F');
+  const colW = trimW/cols, rowH = trimH/rows;
+  const txtRgb = hexToRgb(contrastText(card.color));
+  const numBadgeW = Math.min(colW*0.22, 0.5);
+
+  for (let c=0;c<cols;c++){
+    for (let r=0;r<rows;r++){
+      const i = c*rows + r;
+      const id = card.slots[i];
+      const cellX = ox + c*colW, cellY = oy + r*rowH;
+      const shade = tintHex(card.color, (i%2===0)?0.18:0.32);
+
+      doc.setFillColor(shade.r, shade.g, shade.b);
+      doc.rect(cellX+numBadgeW, cellY, colW-numBadgeW, rowH, 'F');
+      doc.setFillColor(hexToRgb(card.color).r, hexToRgb(card.color).g, hexToRgb(card.color).b);
+      doc.rect(cellX, cellY, numBadgeW, rowH, 'F');
+
+      doc.setTextColor(txtRgb.r, txtRgb.g, txtRgb.b);
+      const badgeFontSize = Math.max(7, Math.min(13, rowH*40));
+      doc.setFontSize(badgeFontSize);
+      doc.setFont(undefined,'bold');
+      doc.text(String(i+1), cellX+numBadgeW/2, cellY+rowH/2+badgeFontSize*0.0031, {align:'center', baseline:'middle'});
+
+      if (id){
+        const darkTxt = hexToRgb(contrastText(shade.hex));
+        doc.setTextColor(darkTxt.r, darkTxt.g, darkTxt.b);
+        const textFontSize = Math.max(6, Math.min(10, rowH*26));
+        doc.setFontSize(textFontSize);
+        doc.setFont(undefined,'bold');
+        const maxWidth = colW - numBadgeW - 0.08;
+        const lines = doc.splitTextToSize(formatPlayText(getText(id)), maxWidth);
+        doc.text(lines[0] || '', cellX+numBadgeW+0.05, cellY+rowH/2+textFontSize*0.0031, {baseline:'middle'});
+      }
+      doc.setDrawColor(255,255,255);
+      doc.setLineWidth(0.005);
+      doc.rect(cellX, cellY, colW, rowH);
+    }
+  }
+  drawTrimMarks(doc, trimW, trimH, bleed);
+  if (version){
+    doc.setFont(undefined,'normal');
+    doc.setFontSize(5);
+    doc.setTextColor(90,90,90);
+    doc.text(version, (trimW+bleed*2)/2, trimH+bleed*2 - bleed/2, {align:'center', baseline:'middle'});
+  }
+}
+function drawTrimMarks(doc, trimW, trimH, bleed){
+  const markLen=0.1875, gap=0.0625;
+  doc.setDrawColor(80,80,80);
+  doc.setLineWidth(0.007);
+  [
+    {x:bleed,y:bleed,dx:-1,dy:-1},{x:bleed+trimW,y:bleed,dx:1,dy:-1},
+    {x:bleed,y:bleed+trimH,dx:-1,dy:1},{x:bleed+trimW,y:bleed+trimH,dx:1,dy:1}
+  ].forEach(({x,y,dx,dy}) => {
+    doc.line(x+dx*gap, y, x+dx*(gap+markLen), y);
+    doc.line(x, y+dy*gap, x, y+dy*(gap+markLen));
+  });
+}
+
+/* ---------------------------------------------------------------
+   CATEGORIZE PLAYS
+--------------------------------------------------------------- */
+function getAllPlaysOrdered(){
+  const list = [];
+  state.masterOrder.forEach(id => list.push({id, location:'Pool', locColor:'#888'}));
+  state.cards.forEach(card => card.slots.forEach(id => { if (id) list.push({id, location:card.name, locColor:card.color}); }));
+  return list.filter(p => state.playsById[p.id]);
+}
+
+function renderCategorizeTable(){
+  const el = document.getElementById('categorizeTable');
+  const rows = getAllPlaysOrdered().map(({id, location, locColor}) => {
+    const p = state.playsById[id];
+    return `<div class="crow">
+      <span class="loc-tag" style="background:${locColor}">${escapeHtml(location)}</span>
+      <span class="playtext">${escapeHtml(p.text)}</span>
+      <select data-cat-id="${id}">
+        <option value="" ${p.category===''?'selected':''}>—</option>
+        <option value="run" ${p.category==='run'?'selected':''}>Run</option>
+        <option value="pass" ${p.category==='pass'?'selected':''}>Pass</option>
+      </select>
+      <input type="text" data-sub-id="${id}" value="${escapeHtml(p.subcategory||'')}" placeholder="1st &amp; 10, 3rd &amp; Long…">
+    </div>`;
+  }).join('');
+  el.innerHTML = rows || '<div class="empty-msg">No plays yet — add some on the Wristbands tab.</div>';
+
+  el.querySelectorAll('select[data-cat-id]').forEach(s => s.addEventListener('change', () => {
+    state.playsById[s.dataset.catId].category = s.value; renderChartsAndCallsheetOnly();
+  }));
+  el.querySelectorAll('input[data-sub-id]').forEach(inp => inp.addEventListener('input', () => {
+    state.playsById[inp.dataset.subId].subcategory = inp.value; renderChartsAndCallsheetOnly();
+  }));
+}
+function renderChartsAndCallsheetOnly(){ renderCallsheetPreview(); }
+
+/* ---------------------------------------------------------------
+   SITUATIONAL CHARTS
+--------------------------------------------------------------- */
+function chartToHtml(key){
+  const c = CHART_DATA[key];
+  const headRow = c.header.map(h => `<th>${h}</th>`).join('');
+  const bodyRows = c.rows.map(r => `<tr>${r.map(v=>`<td>${v}</td>`).join('')}</tr>`).join('');
+  const note = c.note ? `<div class="onside-note">${c.note}</div>` : '';
+  return `<table class="chart-table"><caption>${c.caption}</caption><thead><tr>${headRow}</tr></thead><tbody>${bodyRows}</tbody></table>${note}`;
+}
+function renderChartsPreview(){
+  const el = document.getElementById('chartsPreview');
+  const kneelRunOn = document.getElementById('chartKneelRunOn').checked;
+  const onsideOn = document.getElementById('chartOnsideOn').checked;
+  el.innerHTML =
+    `<div style="opacity:${kneelRunOn?1:0.35}">${chartToHtml('kneel')}${chartToHtml('run')}</div>` +
+    `<div style="opacity:${onsideOn?1:0.35}">${chartToHtml('onside')}</div>`;
+}
+document.getElementById('chartKneelRunOn').addEventListener('change', () => { renderChartsPreview(); renderCoachesPreview(); });
+document.getElementById('chartOnsideOn').addEventListener('change', () => { renderChartsPreview(); renderCoachesPreview(); });
+
+/* ---------------------------------------------------------------
+   COACHES CARD PREVIEW
+--------------------------------------------------------------- */
+let logoDataUrl = null;
+document.getElementById('logoUpload').addEventListener('change', (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => { logoDataUrl = reader.result; renderCoachesPreview(); };
+  reader.readAsDataURL(file);
+});
+document.getElementById('coachTitle').addEventListener('input', renderCoachesPreview);
+document.getElementById('scriptStart').addEventListener('input', renderCoachesPreview);
+document.getElementById('scriptHalf').addEventListener('input', renderCoachesPreview);
+document.getElementById('duplexOn').addEventListener('change', () => { renderCallsheetPreview(); renderCoachesPreview(); });
+document.getElementById('notesOn').addEventListener('change', () => { renderCallsheetPreview(); renderCoachesPreview(); });
+document.getElementById('notesLines').addEventListener('input', () => { renderCallsheetPreview(); renderCoachesPreview(); });
+
+/* ---- Play search / insert for calling scripts ---- */
+function colorNameForHex(hex){
+  const s = SWATCHES.find(sw => sw.hex.toLowerCase() === (hex||'').toLowerCase());
+  return s ? s.name.toUpperCase() : 'CARD';
+}
+function getAllKnownPlays(){
+  const seen = new Set(); const list = [];
+  getAllPlaysOrdered().forEach(({id}) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    let ref = null;
+    for (const card of state.cards){
+      const idx = card.slots.indexOf(id);
+      if (idx !== -1){ ref = { color: card.color, colorName: colorNameForHex(card.color), number: idx+1 }; break; }
+    }
+    list.push({id, text: getText(id), ref});
+  });
+  return list;
+}
+function insertAtCursor(textarea, text){
+  const start = textarea.selectionStart ?? textarea.value.length;
+  const end = textarea.selectionEnd ?? textarea.value.length;
+  const before = textarea.value.slice(0, start);
+  const after = textarea.value.slice(end);
+  const needsSpace = before && !/[\s\n]$/.test(before);
+  const insertion = (needsSpace ? ' ' : '') + text;
+  textarea.value = before + insertion + after;
+  const pos = (before + insertion).length;
+  textarea.focus();
+  textarea.setSelectionRange(pos, pos);
+  textarea.dispatchEvent(new Event('input'));
+}
+function setupPlaySearch(searchId, resultsId, textareaId){
+  const input = document.getElementById(searchId);
+  const results = document.getElementById(resultsId);
+  const textarea = document.getElementById(textareaId);
+
+  input.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase();
+    if (!q){ results.style.display = 'none'; results.innerHTML=''; return; }
+    const matches = getAllKnownPlays().filter(p => p.text.toLowerCase().includes(q)).slice(0, 8);
+    if (matches.length === 0){ results.innerHTML = `<div class="search-item" style="color:#999; cursor:default;">No matching plays</div>`; results.style.display='block'; return; }
+    results.innerHTML = matches.map(p => {
+      const badge = p.ref
+        ? `<span class="search-badge" style="background:${p.ref.color}">${p.ref.number}</span>`
+        : `<span class="search-badge" style="background:#999;" title="Not on a card yet">–</span>`;
+      const callText = p.ref ? `${p.ref.colorName} ${p.ref.number} (${formatPlayText(p.text)})` : formatPlayText(p.text);
+      return `<div class="search-item" data-text="${escapeHtml(callText)}">${badge}<span>${escapeHtml(p.text)}</span></div>`;
+    }).join('');
+    results.style.display = 'block';
+  });
+  // mousedown fires before the input's blur, so the click registers before the list is hidden
+  results.addEventListener('mousedown', (e) => {
+    const item = e.target.closest('.search-item');
+    if (!item || !item.dataset.text) return;
+    e.preventDefault();
+    insertAtCursor(textarea, item.dataset.text);
+    input.value = '';
+    results.innerHTML = '';
+    results.style.display = 'none';
+  });
+  input.addEventListener('blur', () => { setTimeout(() => { results.style.display = 'none'; }, 150); });
+  input.addEventListener('focus', () => { if (input.value.trim()) input.dispatchEvent(new Event('input')); });
+}
+setupPlaySearch('searchStart', 'searchStartResults', 'scriptStart');
+setupPlaySearch('searchHalf', 'searchHalfResults', 'scriptHalf');
+
+
+function renderCoachesPreview(){
+  const el = document.getElementById('coachesPreview');
+  const title = document.getElementById('coachTitle').value || 'Coaches Card';
+  const {cols, rows} = getCapacity();
+  const startScript = document.getElementById('scriptStart').value.trim();
+  const halfScript = document.getElementById('scriptHalf').value.trim();
+  const chartKneelRunOn = document.getElementById('chartKneelRunOn').checked;
+  const chartOnsideOn = document.getElementById('chartOnsideOn').checked;
+
+  const blocks = state.cards.map(card => {
+    const txtColor = contrastText(card.color);
+    const cells = card.slots.map((id,i) => {
+      const shade = tintHex(card.color, (i%2===0)?0.85:0.92);
+      const label = id ? escapeHtml(formatPlayText(getText(id))) : '<span style="color:#bbb;">— empty —</span>';
+      return `<div class="cell" style="background:${shade.hex}"><span class="num" style="background:${card.color}">${i+1}</span>${label}</div>`;
+    }).join('');
+    return `<div class="coaches-block">
+      <div class="band" style="background:${card.color}; color:${txtColor}">${escapeHtml(card.name)}</div>
+      <div class="coaches-grid" style="grid-template-columns:repeat(${cols},1fr); grid-auto-flow:column; grid-template-rows:repeat(${rows},auto);">${cells}</div>
+    </div>`;
+  }).join('');
+
+  const scriptsHtml = (startScript || halfScript) ? `
+    <div class="coaches-block">
+      <div class="band" style="background:${'#1a1f1c'}">Calling Scripts</div>
+      <div class="scripts-grid" style="padding:10px; border:1px solid var(--line); border-top:none;">
+        <div><b style="font-size:12px;">Start of Game</b><div style="font-size:12px; white-space:pre-line;">${escapeHtml(startScript)||'—'}</div></div>
+        <div><b style="font-size:12px;">Start of 2nd Half</b><div style="font-size:12px; white-space:pre-line;">${escapeHtml(halfScript)||'—'}</div></div>
+      </div>
+    </div>` : '';
+
+  const chartsHtml = (chartKneelRunOn || chartOnsideOn) ? `<div class="coaches-block">
+      ${chartKneelRunOn ? chartToHtml('kneel') + chartToHtml('run') : ''}
+      ${chartOnsideOn ? chartToHtml('onside') : ''}
+    </div>` : '';
+
+  el.innerHTML = `
+    <div class="coaches-header">
+      ${logoDataUrl ? `<img src="${logoDataUrl}">` : ''}
+      <h3>${escapeHtml(title)}</h3>
+    </div>
+    ${scriptsHtml}
+    ${chartsHtml}
+    ${blocks}
+    ${document.getElementById('duplexOn').checked ? '' : notesBoxHtml()}
+  `;
+}
+
+function notesBoxHtml(){
+  if (!document.getElementById('notesOn').checked) return '';
+  const lines = Math.max(2, parseInt(document.getElementById('notesLines').value,10) || 6);
+  const lineDivs = Array.from({length:lines}).map(() => `<div class="line"></div>`).join('');
+  return `<div class="notes-box"><div class="label">Halftime / Adjustments</div>${lineDivs}</div>`;
+}
+
+/* ---------------------------------------------------------------
+   AUTO CALL SHEET (situational grid)
+--------------------------------------------------------------- */
+function buildCallSheet(){
+  const rows = {}; const order = [];
+  getAllPlaysOrdered().forEach(({id}) => {
+    const p = state.playsById[id];
+    if (!p.category) return;
+    const key = p.subcategory && p.subcategory.trim() ? p.subcategory.trim() : 'General';
+    if (!rows[key]){ rows[key] = {run:[], pass:[]}; order.push(key); }
+    rows[key][p.category].push(formatPlayText(p.text));
+  });
+  return {order, rows};
+}
+function renderCallsheetPreview(){
+  const wrap = document.getElementById('callsheetPreviewWrap');
+  const duplex = document.getElementById('duplexOn').checked;
+  wrap.style.display = duplex ? 'block' : 'none';
+  if (!duplex) return;
+  const {order, rows} = buildCallSheet();
+  const el = document.getElementById('callsheetPreview');
+  if (order.length === 0){
+    el.innerHTML = `<div style="padding:16px; color:#999; font-size:13px;">No categorized plays yet. Tag plays as Run/Pass with a situation in the "Categorize Plays" panel above.</div>`;
+    return;
+  }
+  const body = order.map(key => `<tr>
+      <td>${escapeHtml(key)}</td>
+      <td>${escapeHtml(rows[key].run.join('\\n')) || '—'}</td>
+      <td>${escapeHtml(rows[key].pass.join('\\n')) || '—'}</td>
+    </tr>`).join('');
+  el.innerHTML = `<table class="callsheet-table"><thead><tr><th>Situation</th><th>Run</th><th>Pass</th></tr></thead><tbody>${body}</tbody></table>${notesBoxHtml()}`;
+}
+
+/* ---------------------------------------------------------------
+   PDF - COACHES CARD
+--------------------------------------------------------------- */
+const PAPER_SIZES = { letter:[8.5,11], legal:[8.5,14], tabloid:[11,17] };
+
+function generateVersion(){
+  const d = new Date();
+  const pad = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+}
+
+function buildCoachesDoc(version){
+  const { jsPDF } = window.jspdf;
+  const [pageW, pageH] = PAPER_SIZES[document.getElementById('paperSize').value];
+  const doc = new jsPDF({orientation:'portrait', unit:'in', format:[pageW,pageH]});
+
+  drawCoachesFrontPage(doc, pageW, pageH, version);
+
+  if (document.getElementById('duplexOn').checked){
+    doc.addPage([pageW,pageH], 'portrait');
+    drawCallsheetPage(doc, pageW, pageH);
+  }
+  return doc;
+}
+
+// One PDF file: wristband pages first, then the coaches card pages, all stamped
+// with the same version. Combining them into a single file (rather than firing
+// two separate .save() calls) also avoids browsers silently blocking the second
+// of two automatic downloads triggered from one click.
+function buildMatchedDoc(version){
+  const { jsPDF } = window.jspdf;
+  const cols = Math.max(1, parseInt(document.getElementById('gridCols').value,10) || 2);
+  const rows = Math.max(1, parseInt(document.getElementById('gridRows').value,10) || 10);
+  const { trimW, trimH, bleed } = getCardDimensions();
+  const wbPageW = trimW + bleed*2, wbPageH = trimH + bleed*2;
+  const wbOrient = wbPageW > wbPageH ? 'landscape' : 'portrait';
+
+  const doc = new jsPDF({orientation: wbOrient, unit:'in', format:[wbPageW, wbPageH]});
+  state.cards.forEach((card, idx) => {
+    if (idx > 0) doc.addPage([wbPageW,wbPageH], wbOrient);
+    drawWristbandPage(doc, card, {trimW,trimH,bleed,cols,rows}, version);
+  });
+
+  const [cPageW, cPageH] = PAPER_SIZES[document.getElementById('paperSize').value];
+  doc.addPage([cPageW,cPageH], 'portrait');
+  drawCoachesFrontPage(doc, cPageW, cPageH, version);
+  if (document.getElementById('duplexOn').checked){
+    doc.addPage([cPageW,cPageH], 'portrait');
+    drawCallsheetPage(doc, cPageW, cPageH);
+  }
+  return doc;
+}
+
+document.getElementById('downloadAllBtn').addEventListener('click', () => {
+  const version = generateVersion();
+  buildMatchedDoc(version).save(`matched-set_v${version}.pdf`);
+});
+
+function drawChartTable(doc, x, y, width, key){
+  const c = CHART_DATA[key];
+  const colW = width / c.header.length;
+  const rowH = 0.3;
+  const vAdj = 0.025; // nudges baseline down slightly to visually re-center all-caps text (no descenders)
+
+  doc.setFontSize(8.5); doc.setFont(undefined,'bold'); doc.setTextColor(15,61,36);
+  const capLines = doc.splitTextToSize(c.caption, width);
+  doc.text(capLines, x, y);
+  y += capLines.length * 0.115 + 0.05;
+
+  doc.setFontSize(8);
+  c.header.forEach((h,i) => {
+    doc.setFillColor(15,61,36);
+    doc.rect(x+i*colW, y, colW, rowH, 'F');
+    doc.setTextColor(255,255,255); doc.setFont(undefined,'bold');
+    doc.text(h, x+i*colW+colW/2, y+rowH/2+vAdj, {align:'center', baseline:'middle'});
+  });
+  y += rowH;
+  c.rows.forEach((r,ri) => {
+    const shade = ri%2===0 ? [255,255,255] : [238,242,238];
+    r.forEach((val,i) => {
+      doc.setFillColor(shade[0],shade[1],shade[2]);
+      doc.rect(x+i*colW, y, colW, rowH, 'F');
+      doc.setDrawColor(216,211,196); doc.rect(x+i*colW, y, colW, rowH);
+      doc.setTextColor(30,30,30); doc.setFont(undefined, i===0?'bold':'normal');
+      doc.text(String(val), x+i*colW+colW/2, y+rowH/2+vAdj, {align:'center', baseline:'middle'});
+    });
+    y += rowH;
+  });
+  if (c.note){ doc.setFontSize(7); doc.setFont(undefined,'italic'); doc.setTextColor(100,100,100); doc.text(c.note, x, y+0.12); y += 0.18; }
+  return y + 0.12;
+}
+
+function drawCoachesFrontPage(doc, pageW, pageH, version){
+  const marginX = 0.5;
+  const usableW = pageW - marginX*2;
+  let y = 0.55;
+  const title = document.getElementById('coachTitle').value || 'Coaches Card';
+
+  if (logoDataUrl){ try{ doc.addImage(logoDataUrl, marginX, y-0.35, 0.8, 0.8); }catch(e){} }
+  doc.setTextColor(20,20,20); doc.setFontSize(20); doc.setFont(undefined,'bold');
+  doc.text(title.toUpperCase(), pageW/2, y, {align:'center'});
+  if (version){
+    doc.setFontSize(7); doc.setFont(undefined,'normal'); doc.setTextColor(140,140,140);
+    doc.text(`v${version}`, pageW-marginX, y-0.28, {align:'right'});
+  }
+  y += 0.3;
+
+  const startScript = document.getElementById('scriptStart').value.trim();
+  const halfScript = document.getElementById('scriptHalf').value.trim();
+  if (startScript || halfScript){
+    const halfW = (usableW-0.2)/2;
+    doc.setFontSize(9); doc.setFont(undefined,'bold'); doc.setTextColor(15,61,36);
+    doc.text('START OF GAME', marginX, y);
+    doc.text('START OF 2ND HALF', marginX+halfW+0.2, y);
+    y += 0.14;
+    doc.setFont(undefined,'normal'); doc.setFontSize(8); doc.setTextColor(40,40,40);
+    const l1 = doc.splitTextToSize(startScript || '—', halfW);
+    const l2 = doc.splitTextToSize(halfScript || '—', halfW);
+    doc.text(l1, marginX, y);
+    doc.text(l2, marginX+halfW+0.2, y);
+    y += Math.max(l1.length, l2.length)*0.13 + 0.15;
+  }
+
+  const kneelRunOn = document.getElementById('chartKneelRunOn').checked;
+  const onsideOn = document.getElementById('chartOnsideOn').checked;
+  if (kneelRunOn){
+    const halfW = (usableW-0.2)/2;
+    let y1 = drawChartTable(doc, marginX, y, halfW, 'kneel');
+    let y2 = drawChartTable(doc, marginX+halfW+0.2, y, halfW, 'run');
+    y = Math.max(y1,y2);
+  }
+  if (onsideOn){
+    y = drawChartTable(doc, marginX, y, usableW, 'onside');
+  }
+  if (kneelRunOn || onsideOn) y += 0.05;
+
+  const {cols, rows: gridRows} = getCapacity();
+  const colW = usableW / cols;
+  const rowH = 0.34;
+  const vAdj = 0.025;
+  state.cards.forEach(card => {
+    if (y > pageH - 0.6){ doc.addPage(); y = 0.6; }
+    const txtColor = hexToRgb(contrastText(card.color));
+    doc.setFillColor(card.color);
+    doc.rect(marginX, y, usableW, 0.24, 'F');
+    doc.setTextColor(txtColor.r, txtColor.g, txtColor.b); doc.setFontSize(11); doc.setFont(undefined,'bold');
+    doc.text(card.name.toUpperCase(), marginX+0.1, y+0.16);
+    y += 0.24;
+
+    for (let r=0;r<gridRows;r++){
+      if (y + rowH > pageH - 0.4){
+        doc.addPage();
+        y = 0.6;
+        // continued onto a new page — repeat the color header so it's never ambiguous which card these rows belong to
+        doc.setFillColor(card.color);
+        doc.rect(marginX, y, usableW, 0.24, 'F');
+        doc.setTextColor(txtColor.r, txtColor.g, txtColor.b); doc.setFontSize(11); doc.setFont(undefined,'bold');
+        doc.text(card.name.toUpperCase() + ' (CONT.)', marginX+0.1, y+0.16);
+        y += 0.24;
+      }
+      for (let c=0;c<cols;c++){
+        const i = c*gridRows+r;
+        const id = card.slots[i];
+        const cellX = marginX+c*colW, cellY = y;
+        const shade = tintHex(card.color, (i%2===0)?0.85:0.92);
+        doc.setFillColor(shade.r, shade.g, shade.b);
+        doc.rect(cellX, cellY, colW, rowH, 'F');
+        doc.setDrawColor(220,220,220); doc.rect(cellX, cellY, colW, rowH);
+        const badgeW = 0.22;
+        doc.setFillColor(card.color);
+        doc.rect(cellX, cellY, badgeW, rowH, 'F');
+        doc.setTextColor(txtColor.r, txtColor.g, txtColor.b); doc.setFontSize(8); doc.setFont(undefined,'bold');
+        doc.text(String(i+1), cellX+badgeW/2, cellY+rowH/2+vAdj, {align:'center', baseline:'middle'});
+        if (id){
+          doc.setTextColor(30,30,30); doc.setFontSize(8); doc.setFont(undefined,'bold');
+          const maxTextWidth = colW-badgeW-0.08;
+          const lines = doc.splitTextToSize(formatPlayText(getText(id)), maxTextWidth);
+          doc.text(lines[0] || '', cellX+badgeW+0.05, cellY+rowH/2+vAdj, {baseline:'middle'});
+        }
+      }
+      y += rowH;
+    }
+    y += 0.16;
+  });
+
+  if (!document.getElementById('duplexOn').checked){
+    drawNotesBox(doc, marginX, y, usableW, pageH);
+  }
+}
+
+function drawNotesBox(doc, x, y, width, pageH){
+  if (!document.getElementById('notesOn').checked) return y;
+  const lines = Math.max(2, parseInt(document.getElementById('notesLines').value,10) || 6);
+  const lineH = 0.24;
+  const boxH = 0.3 + lines*lineH;
+  if (y + boxH > pageH - 0.3){ doc.addPage(); y = 0.6; }
+  doc.setDrawColor(200,196,184);
+  doc.rect(x, y, width, boxH);
+  doc.setTextColor(15,61,36); doc.setFontSize(10); doc.setFont(undefined,'bold');
+  doc.text('HALFTIME / ADJUSTMENTS', x+0.1, y+0.2);
+  doc.setDrawColor(210,210,210);
+  for (let i=0;i<lines;i++){
+    const ly = y + 0.32 + i*lineH;
+    doc.line(x+0.1, ly, x+width-0.1, ly);
+  }
+  return y + boxH;
+}
+
+function drawCallsheetPage(doc, pageW, pageH){
+  const marginX = 0.5;
+  const usableW = pageW - marginX*2;
+  let y = 0.6;
+  doc.setTextColor(20,20,20); doc.setFontSize(18); doc.setFont(undefined,'bold');
+  doc.text('SITUATIONAL CALL SHEET', pageW/2, y, {align:'center'});
+  y += 0.35;
+
+  const {order, rows} = buildCallSheet();
+  const sitW = usableW*0.22, runW = usableW*0.39, passW = usableW*0.39;
+  const lineH = 0.14, padY = 0.06;
+
+  // header
+  doc.setFillColor(15,61,36);
+  doc.rect(marginX, y, usableW, 0.26, 'F');
+  doc.setTextColor(255,255,255); doc.setFontSize(10); doc.setFont(undefined,'bold');
+  doc.text('SITUATION', marginX+0.08, y+0.18);
+  doc.text('RUN', marginX+sitW+0.08, y+0.18);
+  doc.text('PASS', marginX+sitW+runW+0.08, y+0.18);
+  y += 0.26;
+
+  if (order.length === 0){
+    doc.setTextColor(120,120,120); doc.setFontSize(10); doc.setFont(undefined,'normal');
+    doc.text('No categorized plays yet.', marginX, y+0.2);
+    y += 0.4;
+    drawNotesBox(doc, marginX, y, usableW, pageH);
+    return;
+  }
+
+  order.forEach((key,idx) => {
+    const runLines = doc.splitTextToSize(rows[key].run.join(', ') || '—', runW-0.16);
+    const passLines = doc.splitTextToSize(rows[key].pass.join(', ') || '—', passW-0.16);
+    const rowH = Math.max(runLines.length, passLines.length, 1)*lineH + padY;
+    if (y + rowH > pageH - 0.4){ doc.addPage(); y = 0.6; }
+
+    const shade = idx%2===0 ? [255,255,255] : [240,242,239];
+    doc.setFillColor(shade[0],shade[1],shade[2]);
+    doc.rect(marginX, y, usableW, rowH, 'F');
+    doc.setDrawColor(216,211,196);
+    doc.rect(marginX, y, sitW, rowH); doc.rect(marginX+sitW, y, runW, rowH); doc.rect(marginX+sitW+runW, y, passW, rowH);
+
+    doc.setTextColor(20,20,20); doc.setFontSize(9); doc.setFont(undefined,'bold');
+    doc.text(doc.splitTextToSize(key, sitW-0.12), marginX+0.06, y+padY+0.08);
+    doc.setFont(undefined,'normal'); doc.setFontSize(8.5);
+    doc.text(runLines, marginX+sitW+0.08, y+padY+0.08);
+    doc.text(passLines, marginX+sitW+runW+0.08, y+padY+0.08);
+
+    y += rowH;
+  });
+
+  y += 0.15;
+  drawNotesBox(doc, marginX, y, usableW, pageH);
+}
+
+/* ---------------------------------------------------------------
+   INIT
+--------------------------------------------------------------- */
+renderAll();
+</script>
+</body>
+</html>
