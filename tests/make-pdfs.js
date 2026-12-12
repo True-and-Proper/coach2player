@@ -65,6 +65,18 @@ for (const [cols, rows] of [[1, 8], [3, 12]]) {
   files.push(save(w, 'buildMatchedDoc("TEST")', 'matched-set'));
 }
 
+// 4. Long names on the tightest grid: each one should shrink or wrap, never lose a word.
+{
+  const w = load();
+  set(w, 'cardCount', 1);
+  set(w, 'gridCols', 3);
+  set(w, 'gridRows', 12);
+  addPlays(w, ['I Right 32 Dive', 'Beast Right 25 Buck', 'Spread Right 818 Pass', 'Trips Right 38 Sweep Alt',
+    'Gun Trips Left Mesh Pass Alt', 'Pistol 21 Zone Read Alt', 'Jumbo 40 Wedge']);
+  w.document.getElementById('poolSortLoaded').click();
+  files.push(save(w, 'buildWristbandsDoc(state.cards, "TEST")', 'wristband-long-names-3x12'));
+}
+
 let rendered = false;
 try {
   for (const f of files) execFileSync('pdftoppm', ['-r', '110', '-png', f, f.replace(/\.pdf$/, '')]);

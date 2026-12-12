@@ -111,6 +111,9 @@
     border-radius:5px; padding:5px 7px; font-size:12px; cursor:grab;
   }
   .slot-list li .txt{flex:1; word-break:break-word;}
+  .slot-list li.too-long{border-color:#b23a3a; box-shadow:inset 0 0 0 1px #b23a3a;}
+  .fit-warn{flex:0 0 auto; background:#b23a3a; color:#fff; font-size:10px; font-weight:700; border-radius:3px; padding:1px 5px; white-space:nowrap;}
+  #newPlayText.too-long{border-color:#b23a3a; outline:1px solid #b23a3a;}
   .slot-list li .del{background:none; border:none; color:#b23a3a; cursor:pointer; font-size:14px; line-height:1; padding:2px;}
   .slot-list.drag-over{background:#eef6ef;}
   .pool-list{list-style:none; margin:0; padding:0; max-height:520px; overflow-y:auto;}
@@ -257,6 +260,7 @@
           <input type="file" id="csvUpload" accept=".csv,.txt" style="display:none;">
         </label>
       </div>
+      <div class="hint" id="fitHint"></div>
       <div class="hint">CSV columns: <b>play</b>, <b>category</b> (run/pass, optional), <b>subcategory</b> (e.g. "3rd &amp; Long", optional — used on the Coaches Card only). New plays land in the Master Pool below.</div>
     </div>
 
@@ -556,11 +560,75 @@ function escapeHtml(str){
 function getText(id){ return (state.playsById[id] || {}).text || ''; }
 function formatPlayText(text){ return document.getElementById('allCapsOn').checked ? text.toUpperCase() : text; }
 
+/* ---------------------------------------------------------------
+   PLAY NAME FIT
+   A play name is never cut off. It prints at the card's normal size
+   when it fits, shrinks in half-point steps down to PLAY_MIN_PT, and
+   only then wraps onto a second line. Widths are measured with the
+   same font the PDF uses, so the builder's warning matches the print.
+--------------------------------------------------------------- */
+const PLAY_MIN_PT = 7;
+const FIT_SAMPLE = 'BEAST RIGHT 25 BUCK TRIPS LEFT 37 SWEEP PISTOL 21 ZONE READ';
+let measureDoc = null;
+function measurer(pt){
+  if (!measureDoc){ measureDoc = new window.jspdf.jsPDF({unit:'in'}); measureDoc.setFont('helvetica','bold'); }
+  measureDoc.setFontSize(pt);
+  return measureDoc;
+}
+function textWidthIn(text, pt){ return measurer(pt).getTextWidth(text); }
+function fitText(text, maxWidth, basePt, minPt){
+  minPt = Math.min(minPt, basePt);
+  for (let pt = basePt; pt >= minPt - 1e-9; pt -= 0.5){
+    if (textWidthIn(text, pt) <= maxWidth) return {pt, lines:[text], fits:true};
+  }
+  // Still too wide at the smallest size: wrap instead of dropping words.
+  let pt = minPt, lines = measurer(pt).splitTextToSize(text, maxWidth);
+  while (lines.length > 2 && pt > 4){ pt -= 0.5; lines = measurer(pt).splitTextToSize(text, maxWidth); }
+  return {pt, lines, fits:false};
+}
+function charsOver(text, maxWidth, pt){
+  let n = text.length;
+  while (n > 0 && textWidthIn(text.slice(0, n), pt) > maxWidth) n--;
+  return text.length - n;
+}
+function wristbandTextBox(){
+  const {cols, rows} = getCapacity();
+  const {trimW, trimH} = getCardDimensions();
+  const colW = trimW/cols, rowH = trimH/rows;
+  const numBadgeW = Math.min(colW*0.22, 0.5);
+  const basePt = Math.max(6, Math.min(10, rowH*26));
+  return {colW, rowH, numBadgeW, basePt, minPt: Math.min(PLAY_MIN_PT, basePt), maxWidth: colW - numBadgeW - 0.08};
+}
+function playFit(text){
+  const b = wristbandTextBox();
+  const t = formatPlayText(text);
+  const fit = fitText(t, b.maxWidth, b.basePt, b.minPt);
+  return {...fit, over: fit.fits ? 0 : charsOver(t, b.maxWidth, b.minPt)};
+}
+function fitWarning(text){
+  const f = playFit(text);
+  return f.fits ? '' : `Too long for this layout, even at the smallest text size. Cut about ${f.over} characters, or it prints on two small lines.`;
+}
+function fitBadge(text){
+  const f = playFit(text);
+  return f.fits ? '' : `<span class="fit-warn" title="${escapeHtml(fitWarning(text))}">cut ${f.over}</span>`;
+}
+function renderFitHint(){
+  const el = document.getElementById('fitHint');
+  if (!el) return;
+  const b = wristbandTextBox();
+  const sample = formatPlayText(FIT_SAMPLE);
+  const per = pt => textWidthIn(sample, pt) / sample.length;
+  const full = Math.floor(b.maxWidth / per(b.basePt));
+  const most = Math.floor(b.maxWidth / per(b.minPt));
+  el.textContent = `On this layout, about ${full} characters fit at full size, and up to about ${most} with smaller text. Anything longer is flagged in red.`;
+}
+
 function renderMaster(){
   const ul = document.getElementById('masterList');
   ul.innerHTML = state.masterOrder.map(id => `
     <li draggable="true" data-id="${id}">
-      <span class="txt">${escapeHtml(getText(id))}</span>
+      <span class="txt">${escapeHtml(getText(id))}</span>${fitBadge(getText(id))}
       <button class="del" data-id="${id}" data-owner="master">×</button>
     </li>`).join('');
 }
@@ -572,7 +640,7 @@ function renderCards(){
     const txtColor = contrastText(card.color);
     const swatches = SWATCHES.map(s => `<div class="swatch ${s.hex===card.color?'selected':''}" style="background:${s.hex}" data-card="${card.id}" data-hex="${s.hex}" title="${s.name}"></div>`).join('');
     const slotsHtml = card.slots.map((id,i) => {
-      const li = id ? `<li data-id="${id}"><span class="txt">${escapeHtml(getText(id))}</span><button class="del" data-id="${id}" data-owner="slot:${card.id}:${i}">×</button></li>` : '';
+      const li = id ? `<li data-id="${id}"${playFit(getText(id)).fits ? '' : ' class="too-long"'}><span class="txt">${escapeHtml(getText(id))}</span>${fitBadge(getText(id))}<button class="del" data-id="${id}" data-owner="slot:${card.id}:${i}">×</button></li>` : '';
       return `<div class="slot-wrap"><span class="num">${i+1}</span><ul class="slot-list" data-card="${card.id}" data-slot="${i}">${li}</ul></div>`;
     }).join('');
     return `
@@ -594,6 +662,7 @@ function renderCards(){
 }
 
 function renderAll(){
+  renderFitHint();
   renderMaster();
   renderCards();
   renderCategorizeTable();
@@ -733,6 +802,12 @@ document.getElementById('addPlayBtn').addEventListener('click', () => {
   renderAll();
 });
 document.getElementById('newPlayText').addEventListener('keydown', (e) => { if (e.key === 'Enter') document.getElementById('addPlayBtn').click(); });
+// Warn while typing, before the play is added.
+document.getElementById('newPlayText').addEventListener('input', (e) => {
+  const warn = e.target.value.trim() ? fitWarning(e.target.value.trim()) : '';
+  e.target.classList.toggle('too-long', !!warn);
+  e.target.title = warn;
+});
 
 function idSeq(id){ return parseInt(id.slice(1),10) || 0; }
 
@@ -835,7 +910,9 @@ document.getElementById('sizePreset').addEventListener('change', (e) => {
   const custom = e.target.value === 'custom';
   document.getElementById('customSizeW').style.display = custom ? 'flex' : 'none';
   document.getElementById('customSizeH').style.display = custom ? 'flex' : 'none';
+  renderAll(); // card size changes how much text fits
 });
+['customW','customH'].forEach(id => document.getElementById(id).addEventListener('change', renderAll));
 document.getElementById('gridCols').addEventListener('change', (e) => handleGridSizeChange(e));
 document.getElementById('allCapsOn').addEventListener('change', renderAll);
 document.getElementById('gridRows').addEventListener('change', (e) => handleGridSizeChange(e));
@@ -936,11 +1013,14 @@ function drawWristbandPage(doc, card, opts, version){
       if (id){
         doc.setTextColor(playRgb.r, playRgb.g, playRgb.b);
         const textFontSize = Math.max(6, Math.min(10, rowH*26));
-        doc.setFontSize(textFontSize);
-        doc.setFont(undefined,'bold');
         const maxWidth = colW - numBadgeW - 0.08;
-        const lines = doc.splitTextToSize(formatPlayText(getText(id)), maxWidth);
-        doc.text(lines[0] || '', cellX+numBadgeW+0.05, cellY+rowH/2+textFontSize*0.0031, {baseline:'middle'});
+        // Never cut a name off: shrink it first, then wrap it (see PLAY NAME FIT).
+        const fit = fitText(formatPlayText(getText(id)), maxWidth, textFontSize, PLAY_MIN_PT);
+        doc.setFontSize(fit.pt);
+        doc.setFont(undefined,'bold');
+        const lineH = fit.pt/72*1.15;
+        const midY = cellY+rowH/2+fit.pt*0.0031;
+        fit.lines.forEach((ln, k) => doc.text(ln, cellX+numBadgeW+0.05, midY + (k - (fit.lines.length-1)/2)*lineH, {baseline:'middle'}));
       }
       if (light) doc.setDrawColor(170,170,170); else doc.setDrawColor(255,255,255);
       doc.setLineWidth(0.005);
@@ -1374,10 +1454,12 @@ function drawCoachesFrontPage(doc, pageW, pageH, version){
         doc.setTextColor(txtColor.r, txtColor.g, txtColor.b); doc.setFontSize(8); doc.setFont(undefined,'bold');
         doc.text(String(i+1), cellX+badgeW/2, cellY+rowH/2+vAdj, {align:'center', baseline:'middle'});
         if (id){
-          doc.setTextColor(30,30,30); doc.setFontSize(8); doc.setFont(undefined,'bold');
           const maxTextWidth = colW-badgeW-0.08;
-          const lines = doc.splitTextToSize(formatPlayText(getText(id)), maxTextWidth);
-          doc.text(lines[0] || '', cellX+badgeW+0.05, cellY+rowH/2+vAdj, {baseline:'middle'});
+          // Same rule as the wristband: shrink, then wrap, never cut off.
+          const fit = fitText(formatPlayText(getText(id)), maxTextWidth, 8, 6);
+          doc.setTextColor(30,30,30); doc.setFontSize(fit.pt); doc.setFont(undefined,'bold');
+          const lineH = fit.pt/72*1.15;
+          fit.lines.forEach((ln, k) => doc.text(ln, cellX+badgeW+0.05, cellY+rowH/2+vAdj + (k - (fit.lines.length-1)/2)*lineH, {baseline:'middle'}));
         }
       }
       y += rowH;

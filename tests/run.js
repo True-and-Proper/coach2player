@@ -220,5 +220,62 @@ test('removing a card or shrinking the grid sends plays back to the pool, none l
   assert.strictEqual(onCards.length + s.masterOrder.length, 100);
 });
 
+// --- Play name fit ---------------------------------------------------------------------------
+// The text jsPDF drew, in drawing order. A wrapped name is drawn as consecutive lines, so
+// joining with spaces gives the full name back.
+function pdfText(w, expr) {
+  w.__doc = w.eval(expr);
+  const raw = w.eval('__doc.output()');
+  return [...raw.matchAll(/\(((?:\\.|[^\\)])*)\)\s*Tj/g)].map(m => m[1].replace(/\\(.)/g, '$1')).join(' ');
+}
+const LONG = ['Spread Right 818 Pass Alt', 'Beast Right 25 Buck Alt', 'Gun Trips Left Mesh Pass Alt', 'Pistol 21 Zone Read Alt'];
+const SHORT = ['I Right 32 Dive', 'Jumbo 40 Wedge'];
+
+test('a short name prints at full size on one line; a long one shrinks before it wraps', () => {
+  const w = load();
+  setInput(w, 'gridCols', 2);
+  const box = w.eval('wristbandTextBox()');
+  const short = w.eval(`fitText('I RIGHT 32 DIVE', ${box.maxWidth}, ${box.basePt}, PLAY_MIN_PT)`);
+  assert.deepStrictEqual([short.pt, short.lines.length, short.fits], [box.basePt, 1, true]);
+  const mid = w.eval(`fitText('BEAST RIGHT 25 BUCK ALT', ${box.maxWidth}, ${box.basePt}, PLAY_MIN_PT)`);
+  assert.ok(mid.fits && mid.lines.length === 1 && mid.pt < box.basePt && mid.pt >= 7, JSON.stringify(mid));
+});
+
+test('no play name is ever cut off in the wristband or coaches PDF, even on 3 columns', () => {
+  const w = load();
+  setInput(w, 'gridCols', 3);
+  addPlays(w, [...LONG, ...SHORT]);
+  click(w, '#poolSortLoaded');
+  for (const expr of ["buildWristbandsDoc(state.cards, 'TEST')", "buildCoachesDoc('TEST')"]) {
+    const text = pdfText(w, expr);
+    for (const name of [...LONG, ...SHORT]) assert.ok(text.includes(name.toUpperCase()), `${expr} is missing "${name.toUpperCase()}"`);
+  }
+});
+
+test('names too long even at the smallest size are flagged red with how much to cut', () => {
+  const w = load();
+  setInput(w, 'gridCols', 3);
+  addPlays(w, ['Gun Trips Left Mesh Pass Alt', 'I Right 32 Dive']);
+  click(w, '#poolSortLoaded');
+  const flagged = [...w.document.querySelectorAll('.slot-list li.too-long .txt')].map(e => e.textContent);
+  assert.deepStrictEqual(flagged, ['Gun Trips Left Mesh Pass Alt']);
+  const cut = w.document.querySelector('.slot-list li.too-long .fit-warn').textContent;
+  assert.match(cut, /^cut \d+$/);
+  // On one column the same name fits, so the flag goes away.
+  setInput(w, 'gridCols', 1);
+  assert.strictEqual(w.document.querySelectorAll('.too-long').length, 0);
+});
+
+test('the Add Plays hint shows how many characters fit, and changes with the layout', () => {
+  const w = load();
+  const hint = () => w.document.getElementById('fitHint').textContent;
+  setInput(w, 'gridCols', 1);
+  const one = Number(hint().match(/about (\d+) characters/)[1]);
+  setInput(w, 'gridCols', 3);
+  const three = Number(hint().match(/about (\d+) characters/)[1]);
+  assert.ok(one > three * 2, `1 column fits ${one}, 3 columns fits ${three}`);
+  assert.ok(!/—/.test(hint()), 'no em dashes in UI text');
+});
+
 console.log(failed ? `\n${failed} test(s) failed` : '\nall tests passed');
 process.exit(failed ? 1 : 0);
