@@ -32,7 +32,7 @@ These were decided on purpose over about 20 versions. Do not change them without
 
 ### Cards and slots
 
-- 1 to 3 cards. Each card has 1 to 3 columns.
+- 1 to 3 cards. Each card has 1 to 3 columns and 8 to 12 rows per column. A typed value outside a range snaps to the nearest allowed one.
 - Every slot shows as a numbered placeholder, even when empty, so a play can go straight into slot 15 with slots 1 to 14 still open.
 - Slots are all the same size, on screen and in print.
 - Changing rows or columns on a filled card asks for confirmation, because it renumbers everything.
@@ -42,8 +42,9 @@ These were decided on purpose over about 20 versions. Do not change them without
 
 ### Colors
 
-- Six colors only: Blue, Green, Yellow, Red, White, Black.
-- Text color is picked automatically for contrast.
+- Seven colors only: Blue, Green, Yellow, Red, Orange, White, Black. They are chosen to be clearly different from each other; a test checks that no two are close.
+- Text color is picked automatically for contrast (near-black or white, whichever has the higher contrast ratio). Play names use one text color per card, so text never flips between dark and white from row to row.
+- A white card uses light gray stripes, a light gray number badge and gray grid lines, because white has nothing to tint toward.
 - The "Black" swatch is dark gray so number badges stay readable. Trim mark color adapts to the card color.
 
 ### Adding plays
@@ -64,6 +65,7 @@ These were decided on purpose over about 20 versions. Do not change them without
 ### Sorting
 
 - Randomize and A to Z are available per card. There is also Randomize All Cards.
+- Randomize lays the shuffled plays out left to right, row by row. On a card that is not full, the open slots are along the bottom, never down the right side. Randomize All Cards and Add Random do the same.
 - A to Z strips the words "Left" and "Right" before comparing, so mirrored plays sort next to each other. Ties break on the first number in the play name. Plays with no number sort last.
 
 ### Locking
@@ -110,6 +112,8 @@ Run tests before calling any change done.
 3. Generate the PDFs and render them with `pdftoppm`. Look at the images. Check slot sizes, margins, clipping, and page count.
 
 Keep tests in a `tests/` folder next to the HTML file. They never ship.
+
+From `tests/`: `npm install` once, then `npm test` runs the syntax check and the jsdom logic tests, and `npm run pdf` writes sample PDFs to `tests/out` and renders them to PNG with `pdftoppm` (`brew install poppler`).
 
 jsdom cannot test real finger or mouse dragging. When a change touches drag behavior, say plainly that it is untested on a real device and ask Russell to try it on his phone.
 

@@ -1,0 +1,13 @@
+{
+  "name": "wristband-builder-tests",
+  "private": true,
+  "description": "Tests for ../wristband-builder.html. They never ship.",
+  "scripts": {
+    "test": "node run.js",
+    "pdf": "node make-pdfs.js"
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.0",
+    "jspdf": "2.5.1"
+  }
+}
